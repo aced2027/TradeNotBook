@@ -1,0 +1,34 @@
+# LAYER 7 — CI/CD: lint + typecheck on every PR, build on merge to main.
+# Runs when this repo is pushed to GitHub. Preview deploys (Layer 5) and
+# the 13-layer status of this workflow are visible in the System console.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint (Layer 7 gate)
+        run: bun run lint
+
+      - name: Typecheck
+        run: bunx tsc --noEmit
+
+      - name: Build
+        run: bun run build
+        env:
+          DATABASE_URL: "file:./db/ci.db"

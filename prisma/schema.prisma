@@ -1,0 +1,222 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id              String   @id @default(cuid())
+  name            String
+  broker          String   @default("")
+  currency        String   @default("USD")
+  startingBalance Float    @default(25000)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  trades          Trade[]
+}
+
+model Playbook {
+  id           String         @id @default(cuid())
+  name         String
+  description  String         @default("")
+  setup        String         @default("")
+  instruments  String         @default("")
+  timeframes   String         @default("")
+  sessions     String         @default("")
+  riskPerTrade Float          @default(1.0)
+  category     String         @default("Discretionary")
+  isActive     Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  rules        PlaybookRule[]
+  trades       Trade[]
+}
+
+model PlaybookRule {
+  id         String           @id @default(cuid())
+  playbookId String
+  playbook   Playbook         @relation(fields: [playbookId], references: [id], onDelete: Cascade)
+  category   String
+  text       String
+  sortOrder  Int              @default(0)
+  checks     TradeRuleCheck[]
+}
+
+model Trade {
+  id              String            @id @default(cuid())
+  accountId       String
+  account         Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  symbol          String
+  instrumentClass String            @default("future")
+  side            String
+  quantity        Float
+  multiplier      Float             @default(1)
+  tickSize        Float             @default(0.01)
+  pipSize         Float             @default(0)
+  entryPrice      Float
+  exitPrice       Float?
+  stopLoss        Float?
+  takeProfit      Float?
+  entryTime       DateTime
+  exitTime        DateTime?
+  commission      Float             @default(0)
+  fees            Float             @default(0)
+  swap            Float             @default(0)
+  status          String            @default("CLOSED")
+  playbookId      String?
+  playbook        Playbook?         @relation(fields: [playbookId], references: [id], onDelete: SetNull)
+  session         String            @default("Regular")
+  style           String            @default("")
+  rating          Int               @default(3)
+  setup           String            @default("")
+  mistakes        String            @default("[]")
+  marketCondition String            @default("")
+  timeframe       String            @default("")
+  emotionPre      String            @default("")
+  emotionDuring   String            @default("")
+  emotionPost     String            @default("")
+  lessons         String            @default("")
+  mistakesNext    String            @default("")
+  notes           String            @default("")
+  expiredOption   Boolean           @default(false)
+  mae             Float             @default(0)
+  mfe             Float             @default(0)
+  plannedRisk     Float             @default(0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @default(now()) @updatedAt
+  executions      Execution[]
+  ruleChecks      TradeRuleCheck[]
+  tags            TradeTag[]
+  attachments     TradeAttachment[]
+
+  @@index([entryTime])
+  @@index([accountId, entryTime])
+  @@index([symbol])
+  @@index([status])
+}
+
+model Execution {
+  id         String        @id @default(cuid())
+  tradeId    String
+  trade      Trade         @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  time       DateTime
+  side       String
+  price      Float
+  quantity   Float
+  kind       String        @default("ENTRY")
+  note       String        @default("")
+  dedupeHash String?       @unique
+
+  @@index([tradeId, time])
+}
+
+model TradeRuleCheck {
+  id     String       @id @default(cuid())
+  tradeId String
+  trade  Trade        @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  ruleId String
+  rule   PlaybookRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  passed Boolean      @default(true)
+}
+
+model Tag {
+  id     String     @id @default(cuid())
+  name   String     @unique
+  color  String     @default("#71717a")
+  trades TradeTag[]
+}
+
+model TradeTag {
+  tradeId String
+  trade   Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  tagId   String
+  tag     Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([tradeId, tagId])
+}
+
+model TradeAttachment {
+  id        String   @id @default(cuid())
+  tradeId   String
+  trade     Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  name      String
+  mimeType  String
+  size      Int      @default(0)
+  data      String   @default("")
+  createdAt DateTime @default(now())
+}
+
+model NotebookFolder {
+  id        String         @id @default(cuid())
+  name      String
+  icon      String         @default("Folder")
+  sortOrder Int            @default(0)
+  isSystem  Boolean        @default(false)
+  notes     NotebookNote[]
+}
+
+model NotebookNote {
+  id          String          @id @default(cuid())
+  folderId    String?
+  folder      NotebookFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  title       String
+  contentHtml String          @default("")
+  plain       String          @default("")
+  kind        String          @default("note")
+  isFavorite  Boolean         @default(false)
+  isTemplate  Boolean         @default(false)
+  tradeId     String?
+  dayDate     String?
+  sessionLog  String          @default("[]")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([updatedAt])
+  @@index([folderId])
+  @@index([dayDate])
+}
+
+model ImportTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  broker    String   @default("")
+  mapping   String   @default("{}")
+  createdAt DateTime @default(now())
+}
+
+model WorkspaceKV {
+  key   String @id
+  value String
+}
+
+/// LAYER 3/12 — AI usage & cost per request (who/what drives the AI bill).
+model AiUsageLog {
+  id              String   @id @default(cuid())
+  requestId       String   @default("")
+  route           String
+  model           String
+  promptChars     Int      @default(0)
+  completionChars Int      @default(0)
+  latencyMs       Int      @default(0)
+  estCostUsd      Float    @default(0)
+  success         Boolean  @default(true)
+  errorKind       String?
+  cached          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([route, createdAt])
+}
+
+/// LAYER 13 — backup records so recovery readiness is verifiable.
+model BackupRecord {
+  id        String   @id @default(cuid())
+  filename  String
+  sizeBytes Int      @default(0)
+  kind      String   @default("manual")
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
